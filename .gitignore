@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+frontend/.next/
+frontend/out/
+
+# Go
+backend/server
+*.exe
+*.test
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# Logs
+*.log
