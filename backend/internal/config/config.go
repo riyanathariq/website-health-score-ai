@@ -25,7 +25,10 @@ type ServerConfig struct {
 type ScanConfig struct {
 	Timeout       time.Duration
 	MaxRedirects  int
-	WorkerPool    int
+	// MaxConcurrentScans bounds how many scans (each with its own headless browser) run at once.
+	MaxConcurrentScans int
+	// AllowPrivateTargets disables the public-address egress policy. Development and tests only.
+	AllowPrivateTargets bool
 	CacheTTL      time.Duration
 	UserAgent     string
 	MaxBodySize   int64
@@ -66,7 +69,8 @@ func Load() *Config {
 		Scan: ScanConfig{
 			Timeout:      timeout,
 			MaxRedirects: getIntEnv("MAX_REDIRECTS", 10),
-			WorkerPool:   getIntEnv("WORKER_POOL", 20),
+			MaxConcurrentScans:  getIntEnv("MAX_CONCURRENT_SCANS", 2),
+			AllowPrivateTargets: getEnv("SCAN_ALLOW_PRIVATE_TARGETS", "false") == "true",
 			CacheTTL:     getDurationEnv("CACHE_TTL", 15*time.Minute),
 			UserAgent:    getEnv("USER_AGENT", "WebsiteHealthScoreAI/1.0 (+https://website-health-score.ai)"),
 			MaxBodySize:  int64(getIntEnv("MAX_BODY_SIZE", 5*1024*1024)),

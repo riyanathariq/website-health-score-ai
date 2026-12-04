@@ -148,15 +148,7 @@ func checkLink(ctx context.Context, cfg *config.Config, linkURL string) (int, er
 	}
 	req.Header.Set("User-Agent", cfg.Scan.UserAgent)
 
-	client := &http.Client{
-		Timeout: 8 * time.Second,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 5 {
-				return fmt.Errorf("too many redirects")
-			}
-			return nil
-		},
-	}
+	client := newHTTPClient(cfg, 8*time.Second, 5, nil)
 
 	resp, err := client.Do(req)
 	if err != nil {

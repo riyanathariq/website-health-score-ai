@@ -33,6 +33,7 @@ func TestBrokenLinksScanner(t *testing.T) {
 
 	cfg := config.Load()
 	cfg.Scan.UserAgent = "test-agent"
+	cfg.Scan.AllowPrivateTargets = true // the fixture listens on loopback
 	sc := scanner.NewBrokenLinksScanner(cfg)
 	target, err := scanner.URLNormalizer(srv.URL)
 	require.NoError(t, err)

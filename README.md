@@ -123,6 +123,8 @@ Weighted categories (0-100 with letter grades):
 | `OPENAI_MODEL`            | `gpt-4o-mini`           | OpenAI model for summaries                |
 | `BROWSER_SCANNER_ENABLED` | `true`                  | Enable Core Web Vitals headless scanner   |
 | `CHROME_PATH`             | auto-detect             | Path to Chromium/Chrome binary            |
+| `MAX_CONCURRENT_SCANS`    | `2`                     | Scans (each with its own headless browser) allowed at once; extra requests get `503` after 5 s |
+| `SCAN_ALLOW_PRIVATE_TARGETS` | `false`              | Allow scanning loopback/private/internal addresses. Local development only; never enable in production |
 
 
 

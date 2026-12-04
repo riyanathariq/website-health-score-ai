@@ -66,7 +66,12 @@ export function streamScan(
       }
       return;
     }
-    if (source.readyState === EventSource.CLOSED) return;
+    // The browser gave up on the stream (e.g. a proxy timeout or an error status).
+    // Report it instead of leaving the UI stuck in the scanning state.
+    if (source.readyState === EventSource.CLOSED) {
+      fail("Lost connection to the scanner. Please try again.");
+      return;
+    }
 
     // Fallback to synchronous scan when SSE is unavailable (e.g. CORS/proxy issues)
     createScan(url)

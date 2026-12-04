@@ -219,6 +219,5 @@ func httpGet(ctx context.Context, cfg *config.Config, url string) (*http.Respons
 		return nil, err
 	}
 	req.Header.Set("User-Agent", cfg.Scan.UserAgent)
-	client := &http.Client{Timeout: 10 * time.Second}
-	return client.Do(req)
+	return newHTTPClient(cfg, 10*time.Second, 10, nil).Do(req)
 }

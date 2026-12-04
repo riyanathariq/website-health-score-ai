@@ -2,10 +2,8 @@ package scanner
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -76,27 +74,9 @@ func FetchPage(ctx context.Context, cfg *config.Config, target ScanTarget) *Fetc
 	result := &FetchContext{RedirectChain: []string{}}
 	start := time.Now()
 
-	client := &http.Client{
-		Timeout: cfg.Scan.Timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			result.RedirectChain = append(result.RedirectChain, req.URL.String())
-			if len(via) >= cfg.Scan.MaxRedirects {
-				return fmt.Errorf("too many redirects")
-			}
-			return nil
-		},
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: false},
-			DialContext: (&net.Dialer{
-				Timeout:   10 * time.Second,
-				KeepAlive: 30 * time.Second,
-			}).DialContext,
-			TLSHandshakeTimeout:   10 * time.Second,
-			ResponseHeaderTimeout: 15 * time.Second,
-			ExpectContinueTimeout: 1 * time.Second,
-			ForceAttemptHTTP2:     true,
-		},
-	}
+	client := newHTTPClient(cfg, cfg.Scan.Timeout, cfg.Scan.MaxRedirects, func(req *http.Request) {
+		result.RedirectChain = append(result.RedirectChain, req.URL.String())
+	})
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.NormalizedURL, nil)
 	if err != nil {

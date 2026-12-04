@@ -5,16 +5,20 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 	"time"
 
 	"github.com/miekg/dns"
+	"github.com/website-health-score-ai/backend/internal/config"
 	"github.com/website-health-score-ai/backend/internal/domain"
 )
 
-type DNSScanner struct{}
+type DNSScanner struct {
+	cfg *config.Config
+}
 
-func NewDNSScanner() *DNSScanner { return &DNSScanner{} }
+func NewDNSScanner(cfg *config.Config) *DNSScanner { return &DNSScanner{cfg: cfg} }
 
 func (s *DNSScanner) Name() string     { return "dns" }
 func (s *DNSScanner) Category() string { return "infrastructure" }
@@ -28,6 +32,16 @@ func (s *DNSScanner) Scan(ctx context.Context, target ScanTarget) domain.Scanner
 	addrs, err := resolver.LookupHost(ctx, target.Host)
 	if err != nil {
 		return resultBase(s.Name(), s.Category(), start, data, issues, fmt.Errorf("DNS lookup failed: %w", err))
+	}
+	// Never echo internal addresses back to the requester (e.g. after DNS rebinding).
+	if !s.cfg.Scan.AllowPrivateTargets {
+		public := addrs[:0]
+		for _, a := range addrs {
+			if ip, err := netip.ParseAddr(a); err == nil && IsPublicAddr(ip) {
+				public = append(public, a)
+			}
+		}
+		addrs = public
 	}
 	data["addresses"] = addrs
 	data["recordCount"] = len(addrs)
@@ -146,9 +160,11 @@ func checkDNSSEC(host string) bool {
 	return false
 }
 
-type TLSScanner struct{}
+type TLSScanner struct {
+	cfg *config.Config
+}
 
-func NewTLSScanner() *TLSScanner { return &TLSScanner{} }
+func NewTLSScanner(cfg *config.Config) *TLSScanner { return &TLSScanner{cfg: cfg} }
 
 func (s *TLSScanner) Name() string     { return "tls" }
 func (s *TLSScanner) Category() string { return "security" }
@@ -177,7 +193,7 @@ func (s *TLSScanner) Scan(ctx context.Context, target ScanTarget) domain.Scanner
 		return resultBase(s.Name(), s.Category(), start, data, issues, nil)
 	}
 
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	dialer := newDialer(s.cfg, 10*time.Second)
 	conn, err := tls.DialWithDialer(dialer, "tcp", target.Host+":443", &tls.Config{
 		ServerName:         target.Host,
 		InsecureSkipVerify: false,
