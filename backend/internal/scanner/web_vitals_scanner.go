@@ -107,6 +107,25 @@ func newBrowserContext(parent context.Context, cfg *config.Config, chromePath st
 		chromedp.UserAgent(cfg.Scan.UserAgent),
 	)
 
+	// Force every browser connection through the policy-enforcing egress proxy.
+	// "<-loopback>" removes Chromium's implicit loopback bypass; QUIC and non-proxied
+	// WebRTC UDP are disabled because they would not go through the proxy.
+	var proxy *egressProxy
+	if !cfg.Scan.AllowPrivateTargets {
+		var err error
+		proxy, err = startEgressProxy(cfg)
+		if err != nil {
+			timeoutCancel()
+			return nil, nil, fmt.Errorf("start egress proxy: %w", err)
+		}
+		opts = append(opts,
+			chromedp.ProxyServer("http://"+proxy.addr),
+			chromedp.Flag("proxy-bypass-list", "<-loopback>"),
+			chromedp.Flag("disable-quic", true),
+			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
+		)
+	}
+
 	allocCtx, allocCancel := chromedp.NewExecAllocator(ctx, opts...)
 	browserCtx, browserCancel := chromedp.NewContext(allocCtx)
 
@@ -114,6 +133,9 @@ func newBrowserContext(parent context.Context, cfg *config.Config, chromePath st
 		browserCancel()
 		allocCancel()
 		timeoutCancel()
+		if proxy != nil {
+			proxy.Close()
+		}
 	}, nil
 }
 

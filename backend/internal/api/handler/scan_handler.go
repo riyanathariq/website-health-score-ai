@@ -1,10 +1,10 @@
 package handler
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/website-health-score-ai/backend/internal/domain"
@@ -15,7 +15,6 @@ import (
 type ScanHandler struct {
 	scanService *service.ScanService
 	exporter    *export.Exporter
-	sseMu       sync.Mutex
 }
 
 func NewScanHandler(scanService *service.ScanService) *ScanHandler {
@@ -48,6 +47,11 @@ func (h *ScanHandler) CreateScan(c *gin.Context) {
 	}
 
 	report, err := h.scanService.StartScan(c.Request.Context(), req.URL, nil)
+	if errors.Is(err, service.ErrScannerBusy) {
+		c.Header("Retry-After", "5")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -88,9 +92,6 @@ func (h *ScanHandler) StreamScan(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "streaming not supported"})
 		return
 	}
-
-	h.sseMu.Lock()
-	defer h.sseMu.Unlock()
 
 	writeSSE := func(eventType string, data interface{}) {
 		c.SSEvent(eventType, data)

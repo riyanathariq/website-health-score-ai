@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -14,6 +15,12 @@ import (
 
 type ProgressCallback func(event domain.ScanProgressEvent)
 
+// ErrScannerBusy is returned when every scan slot stays taken for scanQueueWait.
+var ErrScannerBusy = errors.New("scanner is busy, please retry in a moment")
+
+// scanQueueWait is how long a request may wait for a free slot before failing fast.
+const scanQueueWait = 5 * time.Second
+
 type ScanService struct {
 	cfg      *config.Config
 	engine   *scanner.Engine
@@ -21,6 +28,8 @@ type ScanService struct {
 	archEst  *ArchitectureEstimator
 	aiEng    *AIEngine
 	repo     repository.ScanRepository
+	// slots bounds concurrent scans (each launches its own headless browser).
+	slots chan struct{}
 }
 
 func NewScanService(cfg *config.Config, repo repository.ScanRepository) *ScanService {
@@ -31,6 +40,29 @@ func NewScanService(cfg *config.Config, repo repository.ScanRepository) *ScanSer
 		archEst:  NewArchitectureEstimator(),
 		aiEng:    NewAIEngine(cfg),
 		repo:     repo,
+		slots:    make(chan struct{}, max(1, cfg.Scan.MaxConcurrentScans)),
+	}
+}
+
+// acquireSlot waits at most scanQueueWait for a free slot and gives up as soon as
+// the caller's request is cancelled, so one slow client can never queue everyone
+// else behind it indefinitely.
+func (s *ScanService) acquireSlot(ctx context.Context) (func(), error) {
+	release := func() { <-s.slots }
+	select {
+	case s.slots <- struct{}{}:
+		return release, nil
+	default:
+	}
+	wait := time.NewTimer(scanQueueWait)
+	defer wait.Stop()
+	select {
+	case s.slots <- struct{}{}:
+		return release, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-wait.C:
+		return nil, ErrScannerBusy
 	}
 }
 
@@ -39,6 +71,15 @@ func (s *ScanService) StartScan(ctx context.Context, rawURL string, onProgress P
 	if err != nil {
 		return nil, err
 	}
+	if err := scanner.CheckTarget(ctx, s.cfg, target); err != nil {
+		return nil, err
+	}
+
+	release, err := s.acquireSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 
 	scanID := uuid.New().String()
 	started := time.Now()

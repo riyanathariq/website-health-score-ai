@@ -19,8 +19,8 @@ func NewEngine(cfg *config.Config) *Engine {
 	return &Engine{
 		cfg: cfg,
 		scanners: []Scanner{
-			NewDNSScanner(),
-			NewTLSScanner(),
+			NewDNSScanner(cfg),
+			NewTLSScanner(cfg),
 			NewSecurityHeaderScanner(cfg),
 			NewCookieScanner(cfg),
 			NewHTTPVersionScanner(cfg),
